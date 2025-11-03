@@ -1,0 +1,640 @@
+import React, { useState, useEffect } from 'react'
+import { Wand2, FileText, Play, Clock, Settings, Video } from 'lucide-react'
+
+interface Story {
+  id: string
+  title: string
+  logline: string
+  full_story: string
+  style: string
+  created_at: string
+}
+
+const PromptsPage: React.FC = () => {
+  const [inputType, setInputType] = useState<'story' | 'manual'>('story')
+  const [selectedStory, setSelectedStory] = useState<Story | null>(null)
+  const [manualScript, setManualScript] = useState('')
+  const [savedStories, setSavedStories] = useState<Story[]>([])
+  const [prompts, setPrompts] = useState<any[]>([])
+  const [isGenerating, setIsGenerating] = useState(false)
+  const [debugPrompt, setDebugPrompt] = useState('')
+  const [debugResponse, setDebugResponse] = useState('')
+  const [showDebug, setShowDebug] = useState(true) // Set to false for production
+  const [activeTab, setActiveTab] = useState<'create' | 'history'>('create')
+  const [savedPrompts, setSavedPrompts] = useState<any[]>([])
+  const [selectedStoryFilter, setSelectedStoryFilter] = useState<string>('all')
+  
+  // Settings
+  const [selectedGenres, setSelectedGenres] = useState<string[]>(['Kể chuyện'])
+  const [promptType, setPromptType] = useState('video 8s')
+  const [syncCharacters, setSyncCharacters] = useState<string[]>([])
+  const [characterDescriptions, setCharacterDescriptions] = useState('')
+
+  const storyGenres = [
+    'Kể chuyện', 'Hành động/Chiến đấu', 'Tình cảm/Lãng mạn', 'Hài hước/Vui nhộn',
+    'Kinh dị/Horror', 'Bí ẩn/Trinh thám', 'Fantasy/Thần thoại', 'Khoa học viễn tưởng',
+    'Drama/Chính kịch', 'Giáo dục/Học tập', 'Phiêu lưu/Thám hiểm', 'Đời thường/Slice of Life',
+    'Tin tức', 'Hoạt Hình', 'Thể thao', 'Du lịch',
+    'Thời trang', 'Ẩm thực', 'Công nghệ', 'Âm nhạc',
+    'Phim tài liệu', 'Quảng cáo/Marketing', 'Truyền cảm hứng', 'Hướng dẫn/Tutorial',
+    'Tin tức/Nhật ký thời sự', 'Phim ngắn', 'Trailer phim', 'Phát triển dựa trên nội dung gốc'
+  ]
+
+  const promptTypes = [
+    { value: 'video 8s', label: 'Video 8s (Tối ưu cho Veo3)', duration: 8 },
+    { value: 'video 5s', label: 'Video 5s (Nhanh)', duration: 5 },
+    { value: 'video 10s', label: 'Video 10s (Chi tiết)', duration: 10 },
+    { value: 'cinematic', label: 'Cinematic (Chất lượng cao)', duration: 12 },
+    { value: 'social', label: 'Social Media (Ngắn gọn)', duration: 6 }
+  ]
+
+  const characterSyncOptions = [
+    'Đồng bộ nhân vật chính',
+    'Đồng bộ tất cả nhân vật',
+    'Đồng bộ nhân vật phụ',
+    'Không đồng bộ'
+  ]
+
+  useEffect(() => {
+    // Load saved stories from localStorage
+    const stories = localStorage.getItem('saved_stories')
+    if (stories) {
+      setSavedStories(JSON.parse(stories))
+    }
+    
+    // Load saved prompts from localStorage
+    const prompts = localStorage.getItem('saved_prompts')
+    if (prompts) {
+      setSavedPrompts(JSON.parse(prompts))
+    }
+  }, [])
+
+  const handleGeneratePrompts = async () => {
+    if (inputType === 'story' && !selectedStory) {
+      alert('Vui lòng chọn câu chuyện!')
+      return
+    }
+    if (inputType === 'manual' && !manualScript.trim()) {
+      alert('Vui lòng nhập script!')
+      return
+    }
+    if (selectedGenres.length === 0) {
+      alert('Vui lòng chọn ít nhất một thể loại câu chuyện!')
+      return
+    }
+    if (syncCharacters.length > 0 && syncCharacters.includes('Không đồng bộ')) {
+      // Remove "Không đồng bộ" if other options are selected
+      const filteredSync = syncCharacters.filter(option => option !== 'Không đồng bộ')
+      if (filteredSync.length > 0) {
+        setSyncCharacters(filteredSync)
+      }
+    }
+
+    setIsGenerating(true)
+    try {
+      const script = inputType === 'story' ? selectedStory!.full_story : manualScript
+      
+      const prompt = `Analyze this script and create video prompts for each scene.
+      
+Script: ${script}
+
+Settings:
+- Story Genres: ${selectedGenres.join(', ')}
+- Prompt Type: ${promptType}
+- Scene Duration: ${promptTypes.find(p => p.value === promptType)?.duration || 8} seconds
+- Character Sync: ${syncCharacters.length > 0 ? syncCharacters.join(', ') : 'Không đồng bộ'}
+
+Create detailed video prompts for each scene. Each prompt should include:
+- Scene description and main action
+- Character and object details
+- Technical parameters (style, mood, setting, lighting, camera, duration, aspect ratio)
+
+${syncCharacters.length > 0 && !syncCharacters.includes('Không đồng bộ') ? `
+IMPORTANT: For character synchronization, first analyze the script to identify and describe all characters in detail. Then include these character descriptions at the beginning of each prompt to ensure visual consistency across all scenes.
+
+Character Analysis Instructions:
+1. Identify all characters mentioned in the script
+2. Create detailed descriptions for each character including:
+   - Physical appearance (age, gender, height, build, hair, eyes, facial features)
+   - Clothing and accessories (style, colors, specific items)
+   - Distinctive features (scars, tattoos, unique characteristics)
+   - Personality traits that affect appearance (posture, expression)
+3. Format character descriptions as: "CHARACTER_NAME: [detailed description]"
+4. Include these descriptions at the start of each scene prompt
+` : ''}
+
+Return JSON array of scenes with:
+- scene_id: unique identifier
+- duration: scene duration in seconds
+- prompt: detailed visual description following the template above
+- key_visuals: main visual elements
+- camera_movement: camera work description
+- lighting: lighting setup
+- style: visual style matching the genre`
+      
+      // Set debug prompt for development
+      if (showDebug) {
+        setDebugPrompt(prompt)
+      }
+
+      const apiKey = localStorage.getItem('api_key_GOOGLE_AI_STUDIO_API_KEY')
+      if (!apiKey) {
+        alert('Vui lòng cài đặt API Key trước!')
+        return
+      }
+
+      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey
+        },
+        body: JSON.stringify({
+          contents: [{
+            parts: [{ text: prompt }]
+          }],
+          generationConfig: {
+            thinkingConfig: { thinkingBudget: 0 }
+          }
+        })
+      })
+
+      if (response.ok) {
+        const result = await response.json()
+        const content = result.candidates[0].content.parts[0].text
+        
+        // Set debug response for development
+        if (showDebug) {
+          setDebugResponse(content)
+        }
+        
+        // Try to extract JSON from response
+        let promptsData = null
+        try {
+          // First try to find JSON array
+          const jsonMatch = content.match(/\[[\s\S]*\]/)
+          if (jsonMatch) {
+            promptsData = JSON.parse(jsonMatch[0])
+          } else {
+            // Try to parse the entire content as JSON
+            promptsData = JSON.parse(content)
+          }
+        } catch (parseError) {
+          console.error('JSON Parse Error:', parseError)
+          console.error('Content:', content)
+          
+          // Fallback: create a basic structure
+          promptsData = [{
+            scene_id: 1,
+            duration: promptTypes.find(p => p.value === promptType)?.duration || 8,
+            prompt: content.substring(0, 500) + '...',
+            key_visuals: ['Scene visualization'],
+            camera_movement: 'Medium shot',
+            lighting: 'Natural lighting',
+            style: selectedGenres[0] || 'Cinematic'
+          }]
+        }
+        
+        setPrompts(promptsData)
+        
+        // Save prompts to localStorage
+        const promptSet = {
+          id: Date.now().toString(),
+          storyId: inputType === 'story' ? selectedStory?.id : null,
+          storyTitle: inputType === 'story' ? selectedStory?.title : 'Manual Script',
+          script: inputType === 'story' ? selectedStory?.full_story : manualScript,
+          settings: {
+            genres: selectedGenres,
+            promptType: promptType,
+            syncCharacters: syncCharacters
+          },
+          prompts: promptsData,
+          created_at: new Date().toISOString()
+        }
+        
+        const existingPrompts = JSON.parse(localStorage.getItem('saved_prompts') || '[]')
+        existingPrompts.push(promptSet)
+        localStorage.setItem('saved_prompts', JSON.stringify(existingPrompts))
+        setSavedPrompts(existingPrompts)
+      } else {
+        throw new Error(`API Error: ${response.status} - ${response.statusText}`)
+      }
+    } catch (error) {
+      console.error('Error generating prompts:', error)
+      alert(`Lỗi khi tạo prompts: ${error.message}`)
+    } finally {
+      setIsGenerating(false)
+    }
+  }
+
+  return (
+    <div className="p-8 max-w-6xl mx-auto">
+      <div className="mb-8">
+        <div className="flex items-center space-x-3 mb-2">
+          <Wand2 className="w-8 h-8 text-primary-600" />
+          <h1 className="text-3xl font-bold text-gray-900">Tạo Prompt Video</h1>
+        </div>
+        <p className="text-gray-600">Chuyển đổi Story/Script thành scene prompts cho video</p>
+      </div>
+
+      {/* Tabs */}
+      <div className="mb-6">
+        <div className="border-b border-gray-200">
+          <nav className="-mb-px flex space-x-8">
+            <button
+              onClick={() => setActiveTab('create')}
+              className={`py-2 px-1 border-b-2 font-medium text-sm ${
+                activeTab === 'create'
+                  ? 'border-primary-500 text-primary-600'
+                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+              }`}
+            >
+              Tạo Mới
+            </button>
+            <button
+              onClick={() => setActiveTab('history')}
+              className={`py-2 px-1 border-b-2 font-medium text-sm ${
+                activeTab === 'history'
+                  ? 'border-primary-500 text-primary-600'
+                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+              }`}
+            >
+              Lịch sử
+            </button>
+          </nav>
+        </div>
+      </div>
+
+      {activeTab === 'create' ? (
+        <div className="space-y-8">
+        {/* Input Section */}
+        <div className="card">
+          <h3 className="text-lg font-semibold mb-4">Nguồn Script</h3>
+            <div className="space-y-4">
+              <div className="flex space-x-4">
+                <label className="flex items-center">
+                  <input
+                    type="radio"
+                    value="story"
+                    checked={inputType === 'story'}
+                    onChange={(e) => setInputType(e.target.value as 'story' | 'manual')}
+                    className="mr-2"
+                  />
+                  Chọn từ câu chuyện đã tạo
+                </label>
+                <label className="flex items-center">
+                  <input
+                    type="radio"
+                    value="manual"
+                    checked={inputType === 'manual'}
+                    onChange={(e) => setInputType(e.target.value as 'story' | 'manual')}
+                    className="mr-2"
+                  />
+                  Nhập script thủ công
+                </label>
+              </div>
+
+              {inputType === 'story' ? (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Chọn câu chuyện
+                  </label>
+                  {savedStories.length === 0 ? (
+                    <div className="text-center py-8 text-gray-500">
+                      <FileText className="w-12 h-12 mx-auto mb-4 text-gray-300" />
+                      <p>Chưa có câu chuyện nào. Hãy tạo câu chuyện trước!</p>
+                    </div>
+                  ) : (
+                    <select
+                      value={selectedStory?.id || ''}
+                      onChange={(e) => {
+                        const story = savedStories.find(s => s.id === e.target.value)
+                        setSelectedStory(story || null)
+                      }}
+                      className="input-field"
+                    >
+                      <option value="">Chọn câu chuyện...</option>
+                      {savedStories.map((story) => (
+                        <option key={story.id} value={story.id}>
+                          {story.title}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              ) : (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Script thủ công
+                  </label>
+                  <textarea
+                    value={manualScript}
+                    onChange={(e) => setManualScript(e.target.value)}
+                    placeholder="Nhập script hoặc câu chuyện của bạn..."
+                    className="input-field h-32 resize-none"
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+
+          <button
+            onClick={handleGeneratePrompts}
+            disabled={isGenerating || (inputType === 'story' && !selectedStory) || (inputType === 'manual' && !manualScript.trim()) || selectedGenres.length === 0}
+            className="btn-primary w-full flex items-center justify-center space-x-2"
+          >
+            {isGenerating ? (
+              <>
+                <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                <span>Đang tạo prompts...</span>
+              </>
+            ) : (
+              <>
+                <Wand2 className="w-4 h-4" />
+                <span>Tạo Prompts Video</span>
+              </>
+            )}
+          </button>
+
+        {/* Settings Section */}
+        <div className="card">
+          <h3 className="text-lg font-semibold mb-4 flex items-center space-x-2">
+            <Settings className="w-5 h-5" />
+            <span>Cài đặt</span>
+          </h3>
+          <div className="space-y-6">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Đồng bộ nhân vật
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                {characterSyncOptions.map((option) => (
+                  <button
+                    key={option}
+                    onClick={() => {
+                      if (option === 'Không đồng bộ') {
+                        setSyncCharacters(['Không đồng bộ'])
+                      } else {
+                        if (syncCharacters.includes('Không đồng bộ')) {
+                          setSyncCharacters([option])
+                        } else if (syncCharacters.includes(option)) {
+                          setSyncCharacters(syncCharacters.filter(s => s !== option))
+                        } else {
+                          setSyncCharacters([...syncCharacters.filter(s => s !== 'Không đồng bộ'), option])
+                        }
+                      }
+                    }}
+                    className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+                      syncCharacters.includes(option)
+                        ? 'bg-primary-600 text-white'
+                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                    }`}
+                  >
+                    {option}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Thể loại câu chuyện
+              </label>
+              <div className="grid grid-cols-4 gap-2">
+                {storyGenres.map((genre) => (
+                  <button
+                    key={genre}
+                    onClick={() => {
+                      if (selectedGenres.includes(genre)) {
+                        setSelectedGenres(selectedGenres.filter(g => g !== genre))
+                      } else {
+                        setSelectedGenres([...selectedGenres, genre])
+                      }
+                    }}
+                    className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+                      selectedGenres.includes(genre)
+                        ? 'bg-primary-600 text-white'
+                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                    }`}
+                  >
+                    {genre}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Loại Prompt
+              </label>
+              <select
+                value={promptType}
+                onChange={(e) => setPromptType(e.target.value)}
+                className="input-field"
+              >
+                {promptTypes.map((type) => (
+                  <option key={type.value} value={type.value}>{type.label}</option>
+                ))}
+              </select>
+            </div>
+
+          </div>
+        </div>
+
+        {/* Debug Section - Development Only */}
+        {showDebug && (debugPrompt || debugResponse) && (
+          <div className="space-y-4">
+            {debugPrompt && (
+              <div className="card bg-yellow-50 border-yellow-200">
+                <h3 className="text-lg font-semibold mb-4 flex items-center space-x-2 text-yellow-800">
+                  <span>🔍</span>
+                  <span>Debug: Prompt gửi lên server</span>
+                </h3>
+                <div className="bg-white p-4 rounded border max-h-60 overflow-y-auto">
+                  <pre className="text-xs text-gray-700 whitespace-pre-wrap">{debugPrompt}</pre>
+                </div>
+              </div>
+            )}
+            
+            {debugResponse && (
+              <div className="card bg-blue-50 border-blue-200">
+                <h3 className="text-lg font-semibold mb-4 flex items-center space-x-2 text-blue-800">
+                  <span>📥</span>
+                  <span>Debug: Response từ server (gốc)</span>
+                </h3>
+                <div className="bg-white p-4 rounded border max-h-60 overflow-y-auto">
+                  <pre className="text-xs text-gray-700 whitespace-pre-wrap">{debugResponse}</pre>
+                </div>
+              </div>
+            )}
+            
+            <p className="text-xs text-gray-500 text-center">
+              ⚠️ Các phần debug này chỉ hiển thị trong development mode
+            </p>
+          </div>
+        )}
+
+        {/* Results Section */}
+        <div className="card">
+          <h3 className="text-lg font-semibold mb-4 flex items-center space-x-2">
+            <Video className="w-5 h-5" />
+            <span>Kết quả Prompts</span>
+          </h3>
+          
+          {prompts.length === 0 ? (
+            <div className="text-center py-12 text-gray-500">
+              <Play className="w-12 h-12 mx-auto mb-4 text-gray-300" />
+              <p>Chưa có prompts nào được tạo</p>
+              <p className="text-sm mt-2">Nhập script và nhấn "Tạo Prompts Video" để bắt đầu</p>
+            </div>
+          ) : (
+            <div className="space-y-4 max-h-96 overflow-y-auto">
+              {prompts.map((prompt, index) => (
+                <div key={prompt.scene_id || index} className="border border-gray-200 rounded-lg p-4">
+                  <div className="flex items-center justify-between mb-3">
+                    <span className="font-medium text-gray-900">
+                      Scene {prompt.scene_id || index + 1}
+                    </span>
+                    <span className="text-sm text-gray-500 flex items-center">
+                      <Clock className="w-3 h-3 mr-1" />
+                      {prompt.duration || 8}s
+                    </span>
+                  </div>
+                  
+                  <div className="space-y-3">
+                    <div>
+                      <h4 className="text-sm font-medium text-gray-700 mb-1">Prompt:</h4>
+                      <p className="text-sm text-gray-600 bg-gray-50 p-2 rounded">
+                        {prompt.prompt}
+                      </p>
+                    </div>
+                    
+                    {prompt.key_visuals && (
+                      <div>
+                        <h4 className="text-sm font-medium text-gray-700 mb-1">Key Visuals:</h4>
+                        <p className="text-xs text-gray-500">{prompt.key_visuals.join(', ')}</p>
+                      </div>
+                    )}
+                    
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      {prompt.camera_movement && (
+                        <div>
+                          <span className="font-medium text-gray-600">Camera:</span>
+                          <p className="text-gray-500">{prompt.camera_movement}</p>
+                        </div>
+                      )}
+                      {prompt.lighting && (
+                        <div>
+                          <span className="font-medium text-gray-600">Lighting:</span>
+                          <p className="text-gray-500">{prompt.lighting}</p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+        </div>
+      ) : (
+        /* History Tab */
+        <div className="space-y-6">
+          {/* Filter Section */}
+          <div className="card">
+            <h3 className="text-lg font-semibold mb-4">Bộ lọc</h3>
+            <div className="flex items-center space-x-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Lọc theo câu chuyện
+                </label>
+                <select
+                  value={selectedStoryFilter}
+                  onChange={(e) => setSelectedStoryFilter(e.target.value)}
+                  className="input-field"
+                >
+                  <option value="all">Tất cả prompts</option>
+                  {savedStories.map((story) => (
+                    <option key={story.id} value={story.id}>{story.title}</option>
+                  ))}
+                  <option value="manual">Script thủ công</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          {/* Prompts List */}
+          <div className="card">
+            <h3 className="text-lg font-semibold mb-4">Lịch sử Prompts</h3>
+            
+            {savedPrompts.length === 0 ? (
+              <div className="text-center py-12 text-gray-500">
+                <Wand2 className="w-12 h-12 mx-auto mb-4 text-gray-300" />
+                <p>Chưa có prompts nào được lưu</p>
+                <p className="text-sm mt-2">Hãy tạo prompts đầu tiên của bạn!</p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {savedPrompts
+                  .filter(promptSet => {
+                    if (selectedStoryFilter === 'all') return true
+                    if (selectedStoryFilter === 'manual') return !promptSet.storyId
+                    return promptSet.storyId === selectedStoryFilter
+                  })
+                  .map((promptSet) => (
+                    <div key={promptSet.id} className="border border-gray-200 rounded-lg p-4">
+                      <div className="flex items-start justify-between mb-3">
+                        <div>
+                          <h4 className="font-semibold text-gray-900">{promptSet.storyTitle}</h4>
+                          <p className="text-sm text-gray-600 mt-1">
+                            {promptSet.prompts.length} scenes • {promptSet.settings.genres.join(', ')} • {promptSet.settings.promptType}
+                          </p>
+                        </div>
+                        <div className="text-xs text-gray-500">
+                          {new Date(promptSet.created_at).toLocaleDateString('vi-VN')}
+                        </div>
+                      </div>
+                      
+                      <div className="mb-3">
+                        <div className="text-sm text-gray-700 bg-gray-50 p-2 rounded max-h-20 overflow-y-auto">
+                          {promptSet.script.substring(0, 200)}
+                          {promptSet.script.length > 200 && '...'}
+                        </div>
+                      </div>
+                      
+                      <div className="flex space-x-2">
+                        <button 
+                          onClick={() => {
+                            setPrompts(promptSet.prompts)
+                            setActiveTab('create')
+                          }}
+                          className="btn-primary text-sm px-3 py-1"
+                        >
+                          Xem chi tiết
+                        </button>
+                        <button 
+                          onClick={() => {
+                            if (confirm('Bạn có chắc muốn xóa prompts này?')) {
+                                const updatedPrompts = savedPrompts.filter(p => p.id !== promptSet.id)
+                                setSavedPrompts(updatedPrompts)
+                                localStorage.setItem('saved_prompts', JSON.stringify(updatedPrompts))
+                              }
+                          }}
+                          className="btn-secondary text-sm px-3 py-1"
+                        >
+                          Xóa
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default PromptsPage
+

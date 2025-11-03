@@ -1,0 +1,112 @@
+{
+  "name": "upzvideoai",
+  "version": "1.0.0",
+  "description": "Desktop app to automate Story → YouTube Script → Video Prompts → Thumbnails → Veo3 Video → Merge → History → Billing → API Keys",
+  "main": "main-simple.js",
+  "homepage": "./",
+  "scripts": {
+    "dev": "concurrently \"vite\" \"npx ts-node src/main.ts\"",
+    "build": "vite build && tsc src/main.ts src/preload.ts --outDir dist --target es2020 --module commonjs --skipLibCheck",
+    "build:main": "tsc src/main.ts --outDir dist --target es2020 --module commonjs --skipLibCheck",
+    "dist": "electron-builder",
+    "dist:mac": "electron-builder --mac",
+    "dist:win": "electron-builder --win",
+    "postinstall": "electron-builder install-app-deps"
+  },
+  "keywords": [
+    "electron",
+    "video",
+    "ai",
+    "veo3",
+    "youtube"
+  ],
+  "author": "UPZVideoAi",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/react": "^18.2.0",
+    "@types/react-dom": "^18.2.0",
+    "@typescript-eslint/eslint-plugin": "^6.0.0",
+    "@typescript-eslint/parser": "^6.0.0",
+    "@vitejs/plugin-react": "^4.0.0",
+    "concurrently": "^8.2.0",
+    "electron": "^27.0.0",
+    "electron-builder": "^24.6.0",
+    "eslint": "^8.45.0",
+    "eslint-plugin-react-hooks": "^4.6.0",
+    "eslint-plugin-react-refresh": "^0.4.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.0.0",
+    "vite": "^4.4.0"
+  },
+  "dependencies": {
+    "autoprefixer": "^10.4.0",
+    "axios": "^1.5.0",
+    "clsx": "^2.0.0",
+    "keytar": "^7.9.0",
+    "lucide-react": "^0.263.0",
+    "postcss": "^8.4.0",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "react-router-dom": "^6.15.0",
+    "sqlite3": "^5.1.6",
+    "tailwindcss": "^3.3.0",
+    "yt-dlp-wrap": "^2.0.0"
+  },
+  "build": {
+    "appId": "com.upzvideoai.app",
+    "productName": "UPZVideoAi",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main-simple.js",
+      "simple-handlers.js",
+      "dist/**/*",
+      "node_modules/**/*",
+      "!node_modules/**/{CHANGELOG.md,README.md,README,readme.md,readme}",
+      "!node_modules/**/{test,__tests__,tests,powered-test,example,examples}",
+      "!node_modules/**/*.d.ts",
+      "!node_modules/**/*.map",
+      "!node_modules/**/.bin"
+    ],
+    "asarUnpack": [
+      "**/node_modules/sqlite3/**/*",
+      "**/node_modules/keytar/**/*",
+      "**/node_modules/@swc/core-*/**/*",
+      "**/node_modules/@swc/wasm-*/**/*"
+    ],
+    "mac": {
+      "category": "public.app-category.video",
+      "target": "dmg",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "identity": null,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "extendInfo": {
+        "NSRequiresAquaSystemAppearance": false,
+        "LSMinimumSystemVersion": "10.12.0",
+        "NSHighResolutionCapable": true
+      }
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ],
+      "publisherName": "UPZVideoAi",
+      "verifyUpdateCodeSignature": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "allowElevation": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "UPZVideoAi"
+    }
+  }
+}
